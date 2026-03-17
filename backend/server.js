@@ -2,8 +2,8 @@ const express = require('express');
 const cors = require('cors');
 const multer = require('multer');
 const path = require('path');
-const http = require('http'); // Wymagane dla Socket.io
-const { Server } = require('socket.io'); // Wymagane dla Socket.io
+const http = require('http'); 
+const { Server } = require('socket.io'); 
 require('dotenv').config();
 
 const authController = require('./controllers/authController');
@@ -13,21 +13,27 @@ const docController = require('./controllers/docController');
 const { verifyToken } = require('./middleware/authMiddleware');
 
 const app = express();
-const server = http.createServer(app); // Tworzymy serwer HTTP
+const server = http.createServer(app);
 
 // Konfiguracja Socket.io
 const io = new Server(server, {
     cors: {
-        origin: "*", // W produkcji podaj konkretny adres frontendu
+        origin: "*", 
         methods: ["GET", "POST"]
     }
 });
 
-// Przekazujemy io do app, aby kontrolery miały do niego dostęp
 app.set('io', io);
 
 io.on('connection', (socket) => {
     console.log(`[SOCKET] Połączono klienta: ${socket.id}`);
+
+    // Rejestracja klienta w jego prywatnym pokoju do cichych powiadomień
+    socket.on('join_user_room', (roomName) => {
+        socket.join(roomName);
+        console.log(`[SOCKET] Klient ${socket.id} dołączył do pokoju: ${roomName}`);
+    });
+
     socket.on('disconnect', () => console.log('[SOCKET] Rozłączono klienta'));
 });
 
@@ -39,6 +45,7 @@ app.use(express.json());
 
 // --- TRASY ---
 app.post('/api/login', authController.login);
+app.get('/api/refresh', verifyToken, authController.refreshToken);
 
 // Klienci
 app.get('/api/customers', verifyToken, customerController.getCustomers);
@@ -56,7 +63,6 @@ app.post('/api/docs/finalize-new', verifyToken, uploadController.finalizeDocumen
 
 const PORT = process.env.PORT || 3200;
 
-// WAŻNE: Używamy server.listen zamiast app.listen
 server.listen(PORT, () => {
     console.log(`Serwer EOD działa na porcie ${PORT} (z obsługą WebSockets)`);
 });

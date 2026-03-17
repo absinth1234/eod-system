@@ -1,25 +1,17 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useAuth } from './context/AuthContext';
 import Login from './Login';
 import DocumentList from './components/DocumentList';
 import { Button } from 'primereact/button';
 import { Tag } from 'primereact/tag';
 
 function App() {
-  const [user, setUser] = useState(null);
+  const { user, login, logout } = useAuth(); // Pobieramy dane zalogowanego z globalnego stanu
   const [timeLeft, setTimeLeft] = useState(30 * 60); // 30 minut w sekundach
   const timerRef = useRef(null);
 
-  useEffect(() => {
-    const savedUser = localStorage.getItem('eod_user');
-    if (savedUser) {
-      setUser(JSON.parse(savedUser));
-    }
-  }, []);
-
   const handleLogout = () => {
-    localStorage.removeItem('eod_token');
-    localStorage.removeItem('eod_user');
-    setUser(null);
+    logout();
     clearInterval(timerRef.current);
   };
 
@@ -27,14 +19,20 @@ function App() {
   useEffect(() => {
     if (!user) return;
 
-    // Funkcja resetująca czas do pełnych 30 minut
-    const resetInactivity = () => {
-      setTimeLeft(30 * 60);
+    let lastExecution = 0;
+
+    // Zoptymalizowana funkcja (throttle) - resetuje czas maksymalnie co 5 sekund
+    const throttledResetInactivity = () => {
+      const now = Date.now();
+      if (now - lastExecution >= 5000) { 
+        setTimeLeft(30 * 60);
+        lastExecution = now;
+      }
     };
 
     // Nasłuchiwanie aktywności usera
     const events = ['mousedown', 'mousemove', 'keypress', 'scroll', 'touchstart'];
-    events.forEach(event => document.addEventListener(event, resetInactivity));
+    events.forEach(event => document.addEventListener(event, throttledResetInactivity));
 
     // Interwał odliczający co sekundę
     timerRef.current = setInterval(() => {
@@ -48,7 +46,8 @@ function App() {
     }, 1000);
 
     return () => {
-      events.forEach(event => document.removeEventListener(event, resetInactivity));
+      // Sprzątanie nasłuchiwaczy przy odmontowaniu
+      events.forEach(event => document.removeEventListener(event, throttledResetInactivity));
       clearInterval(timerRef.current);
     };
   }, [user]);
@@ -61,7 +60,8 @@ function App() {
   };
 
   if (!user) {
-    return <Login onLoginSuccess={(userData) => setUser(userData)} />;
+    // Jeśli nie ma usera, pokazujemy logowanie i podpinamy akcję pod globalny Context
+    return <Login onLoginSuccess={login} />;
   }
 
   return (
@@ -76,8 +76,8 @@ function App() {
                 <span className="text-600 text-sm">Sesja wygasa za:</span>
                 <Tag 
                     value={formatTime(timeLeft)} 
-                    severity={timeLeft < 300 ? 'danger' : 'info'} // Czerwony poniżej 5 minut
-                    className={timeLeft < 60 ? 'animate-pulse' : ''} // Możesz dodać mruganie w CSS
+                    severity={timeLeft < 300 ? 'danger' : 'info'} 
+                    className={timeLeft < 60 ? 'animate-pulse' : ''} 
                     style={{ fontSize: '1.1rem', width: '70px' }}
                 />
             </div>

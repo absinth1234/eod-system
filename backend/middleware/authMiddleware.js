@@ -39,13 +39,43 @@ const verifyToken = async (req, res, next) => {
 };
 
 const checkPermission = (permissionCode) => {
-    return (req, res, next) => {
-        const hasPermission = req.user.permissions.some(p => p.Code === permissionCode && (p.CanRead || p.CanEdit));
-        
-        if (hasPermission || req.user.nick === 'root') {
-            next();
-        } else {
-            res.status(403).json({ message: 'Brak wystarczających uprawnień: ' + permissionCode });
+    return async (req, res, next) => {
+        // ROOT zawsze ma dostęp - wpuszczamy od razu
+        if (req.user.nick === 'root') {
+            return next();
+        }
+
+        try {
+            const pool = await poolPromise;
+            const request = pool.request();
+            
+            request.input('permCode', sql.NVarChar, permissionCode);
+
+            // Trik dla MSSQL: Budujemy bezpieczną klauzulę IN z tablicy req.effectiveUserIds
+            const idNames = req.effectiveUserIds.map((id, index) => {
+                const paramName = `id${index}`;
+                request.input(paramName, sql.Int, id);
+                return `@${paramName}`;
+            });
+
+            // Pytamy bazę, czy którekolwiek z kont (własne lub zastępowane) ma to uprawnienie
+            const result = await request.query(`
+                SELECT COUNT(*) as count 
+                FROM MCH_EOD_UserPermissions up
+                JOIN MCH_EOD_Permissions p ON up.PermissionId = p.PermissionId
+                WHERE up.UserId IN (${idNames.join(',')}) 
+                  AND p.Code = @permCode
+                  AND (up.CanRead = 1 OR up.CanEdit = 1)
+            `);
+
+            if (result.recordset[0].count > 0) {
+                next();
+            } else {
+                res.status(403).json({ message: 'Brak wystarczających uprawnień: ' + permissionCode });
+            }
+        } catch (err) {
+            console.error('Błąd weryfikacji uprawnień w locie:', err);
+            res.status(500).json({ message: 'Błąd serwera podczas weryfikacji uprawnień.' });
         }
     };
 };

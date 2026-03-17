@@ -1,6 +1,7 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App.jsx'
+import { AuthProvider } from './context/AuthContext.jsx'
 
 // Style PrimeReact
 import "primereact/resources/themes/lara-light-indigo/theme.css"; // Motyw
@@ -10,6 +11,8 @@ import "primeflex/primeflex.css";                               // System układ
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <App />
+    <AuthProvider>
+      <App />
+    </AuthProvider>
   </React.StrictMode>,
 )
