@@ -1,0 +1,14 @@
+# Biblioteki (najcięższe)
+**/node_modules/
+
+# Pliki środowiskowe (hasła do bazy!)
+**/.env
+
+# Pliki tymczasowe i buildy
+**/temp/
+**/dist/
+**/build/
+
+# Logi i śmieci systemowe
+npm-debug.log*
+.DS_Store
